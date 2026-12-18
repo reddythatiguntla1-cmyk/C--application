@@ -1,0 +1,40 @@
+name: hotel-booking
+
+# Mirrors the architecture in the diagram:
+#   bamboo-store (public UI) --APPLYN_PROXY--> api-server (private :8080) --DATABASE_URL--> db (private :5432)
+
+services:
+  bamboo-store:
+    build: ./frontend
+    ports:
+      - "3080:80"
+    environment:
+      APPLYN_PROXY: http://api-server:8080
+    depends_on:
+      - api-server
+
+  api-server:
+    build: ./api
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      DATABASE_URL: postgres://hotel:${POSTGRES_PASSWORD:-hotel_pass}@db:5432/hotel
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: hotel
+      POSTGRES_USER: hotel
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hotel_pass}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hotel -d hotel"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:
